@@ -19,6 +19,16 @@ MCPRepositoryDiffCommand class >> tool: aTool request: aRequest [
 	^ self new initializeTool: aTool request: aRequest
 ]
 
+{ #category : 'execution' }
+MCPRepositoryDiffCommand >> addDiffEntriesTo: aResult from: aDiff [
+
+	| collector |
+	collector := MCPRepositoryDiffEntryCollector fromDiff: aDiff.
+	aResult
+		entries: collector entries;
+		truncated: collector truncated
+]
+
 { #category : 'private - diff' }
 MCPRepositoryDiffCommand >> addModifiedPathsFromNode: aNode to: paths [
 
@@ -41,7 +51,7 @@ MCPRepositoryDiffCommand >> changedPackageNamesFromDiff: aDiff [
 		  (names select: [ :each | each notNil and: [ each isEmpty not ] ])
 ]
 
-{ #category : 'executing' }
+{ #category : 'execution' }
 MCPRepositoryDiffCommand >> execute [
 
 	| changedPackageNames diff modifiedPaths repository result |
@@ -50,25 +60,23 @@ MCPRepositoryDiffCommand >> execute [
 		  force: false
 		  requestedContext: self request requestedContext
 		  work: [
-			  repository := self request repository.
-			  diff := repository workingCopyDiff.
-			  changedPackageNames := self changedPackageNamesFromDiff: diff.
-			  modifiedPaths := self modifiedPathsFromDiff: diff.
-			  result := MCPRepositoryDiffResult
-				            repository: repository
-				            changedPackageNames: changedPackageNames
-				            modifiedPaths: modifiedPaths
-				            isEmpty: diff isEmpty ]
+				  repository := self request repository.
+				  diff := repository workingCopyDiff.
+				  changedPackageNames := self changedPackageNamesFromDiff: diff.
+				  modifiedPaths := self modifiedPathsFromDiff: diff.
+				  result := MCPRepositoryDiffResult
+					            repository: repository
+					            changedPackageNames: changedPackageNames
+					            modifiedPaths: modifiedPaths
+					            isEmpty: diff isEmpty.
+				  self request includeContents ifTrue: [ self addDiffEntriesTo: result from: diff ].
+				  result ]
 		  successResult: [ :warningMessages |
-			  self tool
-				  successResultText:
-				  'Computed repository diff for ' , result repositoryInfo name
-				  , '.'
-				  data: (self tool dataForRepositoryDiffResult: result)
-				  warnings: warningMessages ]
-		  failureSummary: [ :error |
-			  'Failed to compute repository diff: '
-			  , (error messageText ifNil: [ error asString ]) ]
+				  self tool
+					  successResultText: 'Computed repository diff for ' , result repositoryInfo name , '.'
+					  data: (self tool dataForRepositoryDiffResult: result)
+					  warnings: warningMessages ]
+		  failureSummary: [ :error | 'Failed to compute repository diff: ' , (error messageText ifNil: [ error asString ]) ]
 ]
 
 { #category : 'initialization' }

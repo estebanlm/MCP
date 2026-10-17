@@ -5,7 +5,8 @@ Class {
 	#name : 'MCPRepositoryDiffRequest',
 	#superclass : 'Object',
 	#instVars : [
-		'repositoryReference'
+		'repositoryReference',
+		'includeContents'
 	],
 	#category : 'MCP-Requests',
 	#package : 'MCP',
@@ -18,11 +19,17 @@ MCPRepositoryDiffRequest class >> fromRequest: request tool: aTool [
 	^ self new initializeFromRequest: request
 ]
 
+{ #category : 'accessing' }
+MCPRepositoryDiffRequest >> includeContents [
+
+	^ includeContents ifNil: [ false ]
+]
+
 { #category : 'initialization' }
 MCPRepositoryDiffRequest >> initializeFromRequest: request [
 
-	repositoryReference := MCPRepositoryReferenceSpec fromRequest:
-		                       request.
+	repositoryReference := MCPRepositoryReferenceSpec fromRequest: request.
+	includeContents := MCPRepositoryQuerySpec optionalBooleanArgumentNamed: 'includeContents' fromRequest: request.
 	^ self
 ]
 

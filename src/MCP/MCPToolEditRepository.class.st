@@ -15,30 +15,30 @@ MCPToolEditRepository class >> toolGroup [
 	^ #Repositories
 ]
 
-{ #category : 'private - execution' }
+{ #category : 'execution' }
 MCPToolEditRepository >> commandForRequest: editRequest [
 
-	(editRequest isKindOf: MCPRepositoryCreateRequest) ifTrue: [
-		^ MCPCreateRepositoryCommand tool: self request: editRequest ].
-	(editRequest isKindOf: MCPRepositoryUpdateRequest) ifTrue: [
-		^ MCPUpdateRepositoryCommand tool: self request: editRequest ].
-	(editRequest isKindOf: MCPRepositoryExportRequest) ifTrue: [
-		^ MCPExportRepositoryCommand tool: self request: editRequest ].
-	(editRequest isKindOf: MCPRepositoryDiffRequest) ifTrue: [
-		^ MCPRepositoryDiffCommand tool: self request: editRequest ].
-	(editRequest isKindOf: MCPRepositoryCommitRequest) ifTrue: [
-		^ MCPCommitRepositoryCommand tool: self request: editRequest ].
-	(editRequest isKindOf: MCPRepositoryFetchRequest) ifTrue: [
-		^ MCPFetchRepositoryCommand tool: self request: editRequest ].
-	(editRequest isKindOf: MCPRepositoryPullRequest) ifTrue: [
-		^ MCPPullRepositoryCommand tool: self request: editRequest ].
-	(editRequest isKindOf: MCPRepositoryPushRequest) ifTrue: [
-		^ MCPPushRepositoryCommand tool: self request: editRequest ].
+	(editRequest isKindOf: MCPRepositoryCreateRequest) ifTrue: [ ^ MCPCreateRepositoryCommand tool: self request: editRequest ].
+	(editRequest isKindOf: MCPRepositoryUpdateRequest) ifTrue: [ ^ MCPUpdateRepositoryCommand tool: self request: editRequest ].
+	(editRequest isKindOf: MCPRepositoryExportRequest) ifTrue: [ ^ MCPExportRepositoryCommand tool: self request: editRequest ].
+	(editRequest isKindOf: MCPRepositoryDiffRequest) ifTrue: [ ^ MCPRepositoryDiffCommand tool: self request: editRequest ].
+	(editRequest isKindOf: MCPRepositoryCommitDiffRequest) ifTrue: [
+		^ MCPRepositoryCommitDiffCommand tool: self request: editRequest ].
+	(editRequest isKindOf: MCPRepositoryCommitRequest) ifTrue: [ ^ MCPCommitRepositoryCommand tool: self request: editRequest ].
+	(editRequest isKindOf: MCPRepositoryFetchRequest) ifTrue: [ ^ MCPFetchRepositoryCommand tool: self request: editRequest ].
+	(editRequest isKindOf: MCPRepositoryPullRequest) ifTrue: [ ^ MCPPullRepositoryCommand tool: self request: editRequest ].
+	(editRequest isKindOf: MCPRepositoryPushRequest) ifTrue: [ ^ MCPPushRepositoryCommand tool: self request: editRequest ].
 	(editRequest isKindOf: MCPRepositoryCreateBranchRequest) ifTrue: [
 		^ MCPCreateRepositoryBranchCommand tool: self request: editRequest ].
 	(editRequest isKindOf: MCPRepositorySwitchBranchRequest) ifTrue: [
 		^ MCPSwitchRepositoryBranchCommand tool: self request: editRequest ].
 	^ super commandForRequest: editRequest
+]
+
+{ #category : 'execution' }
+MCPToolEditRepository >> dataForRepositoryCommitDiffResult: aResult [
+
+	^ self dataForRepositoryResult: aResult action: 'commitDiff'
 ]
 
 { #category : 'private - results' }
@@ -110,13 +110,13 @@ MCPToolEditRepository >> dataForRepositoryUpdateResult: aResult [
 	^ self dataForRepositoryResult: aResult action: 'update'
 ]
 
-{ #category : 'defaults' }
+{ #category : 'accessing' }
 MCPToolEditRepository >> defaultDescription [
 
-	^ 'Create, update, diff, export, commit, fetch, pull, push, create branches, or switch branches for Iceberg repositories registered in the image. Use repositoryName for existing repositories; add location only to create a repository or disambiguate duplicate names. operation=create registers a repository and can attach packages. operation=update changes image-side repository metadata or package membership without writing packages to files. operation=diff inspects IceRepository>>workingCopyDiff without writing files and should be preferred when you only need to see image-side changes. operation=export is an escape hatch that materializes image changes to disk for Tonel or Git workflows and updates the Iceberg index without staging or committing. operation=commit calls IceRepository>>commitWithMessage:. operation=fetch calls IceRepository>>fetch. operation=pull calls IceRepository>>pull. operation=push calls IceRepository>>push. operation=createBranch calls IceRepository>>createBranch: and switches to the new branch. operation=switchBranch calls IceRepository>>switchToBranchNamed: for an existing branch.'
+	^ 'Create, update, diff, export, commit, fetch, pull, push, create branches, or switch branches for Iceberg repositories registered in the image. Use repositoryName for existing repositories; add location only to create a repository or disambiguate duplicate names. operation=create registers a repository and can attach packages. operation=update changes image-side repository metadata or package membership without writing files. operation=diff inspects IceRepository>>workingCopyDiff without writing files and should be preferred when you only need to see image-side changes; with includeContents=true it also reports one entry per changed artifact with old and new contents. operation=commitDiff answers the per-artifact changes of a commit against its parent, including contents; commit accepts full or short ids, branch names and tags. operation=export is an escape hatch that materializes image changes to disk for Tonel or Git workflows and updates the Iceberg index without staging or committing. operation=commit calls IceRepository>>commitWithMessage:. operation=fetch calls IceRepository>>fetch. operation=pull calls IceRepository>>pull. operation=push calls IceRepository>>push. operation=createBranch calls IceRepository>>createBranch: and switches to the new branch. operation=switchBranch calls IceRepository>>switchToBranchNamed: for an existing branch.'
 ]
 
-{ #category : 'defaults' }
+{ #category : 'schema' }
 MCPToolEditRepository >> defaultInputSchema [
 
 	^ MCPStructureInputSchema new
@@ -141,6 +141,14 @@ MCPToolEditRepository >> defaultInputSchema [
 					   description:
 						   'Filesystem path for operation=create. For existing repositories, combine with repositoryName only to disambiguate duplicate names.').
 				  (self schemaPropertyNamed: 'message' type: 'string' description: 'Commit message required by operation=commit.').
+				  (self
+					   schemaPropertyNamed: 'commit'
+					   type: 'string'
+					   description:
+						   'Commit identifier required by operation=commitDiff. Accepts a full or short commit id, a branch name or a tag, resolved with git revparse semantics.').
+				  (self
+					   booleanSchemaPropertyNamed: 'includeContents'
+					   description: 'When true, operation=diff also answers one entry per changed artifact with its old and new contents.').
 				  (self
 					   schemaPropertyNamed: 'branchName'
 					   type: 'string'
@@ -170,7 +178,7 @@ MCPToolEditRepository >> defaultInputSchema [
 		  yourself
 ]
 
-{ #category : 'defaults' }
+{ #category : 'accessing' }
 MCPToolEditRepository >> defaultName [
 
 	^ 'edit-repository'
@@ -220,117 +228,123 @@ MCPToolEditRepository >> operationBranchSchemas [
 		   branch ]) asArray
 ]
 
-{ #category : 'private - operations' }
+{ #category : 'schema' }
 MCPToolEditRepository >> operationSpecifications [
 
 	^ {
 		  {
 			  (#name -> 'create').
 			  (#requiredProperties -> #( 'name' 'location' )).
-			  (#description
-			   ->
-			   'Register a new Iceberg repository at location and optionally attach initial packages.') }
-			  asDictionary.
+			  (#description -> 'Register a new Iceberg repository at location and optionally attach initial packages.') } asDictionary.
 		  {
 			  (#name -> 'update').
 			  (#requiredProperties -> #(  )).
-			  (#description
-			   ->
-			   'Change repository subdirectory or package membership in the image only.') }
-			  asDictionary.
+			  (#description -> 'Change repository subdirectory or package membership in the image only.') } asDictionary.
 		  {
 			  (#name -> 'export').
 			  (#requiredProperties -> #( 'repositoryName' )).
 			  (#description
-			   ->
-			   'Escape hatch: materialize the image working-copy diff to disk and update the Iceberg index without committing.') }
+			   -> 'Escape hatch: materialize the image working-copy diff to disk and update the Iceberg index without committing.') }
 			  asDictionary.
 		  {
 			  (#name -> 'diff').
 			  (#requiredProperties -> #( 'repositoryName' )).
 			  (#description
 			   ->
-			   'Inspect IceRepository>>workingCopyDiff without writing files; prefer this when checking image-side changes.') }
+			   'Inspect IceRepository>>workingCopyDiff without writing files; prefer this when checking image-side changes. With includeContents=true it also answers one entry per changed artifact with its old and new contents.') }
+			  asDictionary.
+		  {
+			  (#name -> 'commitDiff').
+			  (#requiredProperties -> #( 'repositoryName' 'commit' )).
+			  (#description
+			   ->
+			   'Answer the per-artifact changes of a commit against its parent, including old and new contents. commit accepts full or short ids, branch names and tags.') }
 			  asDictionary.
 		  {
 			  (#name -> 'commit').
 			  (#requiredProperties -> #( 'repositoryName' 'message' )).
-			  (#description -> 'Commit the repository with message.') }
-			  asDictionary.
+			  (#description -> 'Commit the repository with message.') } asDictionary.
 		  {
 			  (#name -> 'fetch').
 			  (#requiredProperties -> #( 'repositoryName' )).
-			  (#description -> 'Fetch remote refs through Iceberg.') }
-			  asDictionary.
+			  (#description -> 'Fetch remote refs through Iceberg.') } asDictionary.
 		  {
 			  (#name -> 'pull').
 			  (#requiredProperties -> #( 'repositoryName' )).
-			  (#description -> 'Pull remote changes through Iceberg.') }
-			  asDictionary.
+			  (#description -> 'Pull remote changes through Iceberg.') } asDictionary.
 		  {
 			  (#name -> 'push').
 			  (#requiredProperties -> #( 'repositoryName' )).
-			  (#description -> 'Push local commits through Iceberg.') }
-			  asDictionary.
+			  (#description -> 'Push local commits through Iceberg.') } asDictionary.
 		  {
 			  (#name -> 'createBranch').
 			  (#requiredProperties -> #( 'repositoryName' 'branchName' )).
-			  (#description
-			   -> 'Create branchName from the current head and switch to it.') }
-			  asDictionary.
+			  (#description -> 'Create branchName from the current head and switch to it.') } asDictionary.
 		  {
 			  (#name -> 'switchBranch').
 			  (#requiredProperties -> #( 'repositoryName' 'branchName' )).
-			  (#description -> 'Switch to an existing branchName.') }
-			  asDictionary }
+			  (#description -> 'Switch to an existing branchName.') } asDictionary }
 ]
 
-{ #category : 'private - request' }
+{ #category : 'parsing' }
 MCPToolEditRepository >> parsedRequestFromToolRequest: request [
 
 	| operation |
 	operation := self operationFromRequest: request.
-	self
-		validateRequiredPropertiesForOperation: operation
-		inRequest: request.
-	operation = 'create' ifTrue: [
-		^ MCPRepositoryCreateRequest fromRequest: request tool: self ].
-	operation = 'update' ifTrue: [
-		^ MCPRepositoryUpdateRequest fromRequest: request tool: self ].
-	operation = 'export' ifTrue: [
-		^ MCPRepositoryExportRequest fromRequest: request tool: self ].
-	operation = 'diff' ifTrue: [
-		^ MCPRepositoryDiffRequest fromRequest: request tool: self ].
-	operation = 'commit' ifTrue: [
-		^ MCPRepositoryCommitRequest fromRequest: request tool: self ].
-	operation = 'fetch' ifTrue: [
-		^ MCPRepositoryFetchRequest fromRequest: request tool: self ].
-	operation = 'pull' ifTrue: [
-		^ MCPRepositoryPullRequest fromRequest: request tool: self ].
-	operation = 'push' ifTrue: [
-		^ MCPRepositoryPushRequest fromRequest: request tool: self ].
-	operation = 'createBranch' ifTrue: [
-		^ MCPRepositoryCreateBranchRequest fromRequest: request tool: self ].
-	operation = 'switchBranch' ifTrue: [
-		^ MCPRepositorySwitchBranchRequest fromRequest: request tool: self ].
+	self validateRequiredPropertiesForOperation: operation inRequest: request.
+	operation = 'create' ifTrue: [ ^ MCPRepositoryCreateRequest fromRequest: request tool: self ].
+	operation = 'update' ifTrue: [ ^ MCPRepositoryUpdateRequest fromRequest: request tool: self ].
+	operation = 'export' ifTrue: [ ^ MCPRepositoryExportRequest fromRequest: request tool: self ].
+	operation = 'diff' ifTrue: [ ^ MCPRepositoryDiffRequest fromRequest: request tool: self ].
+	operation = 'commitDiff' ifTrue: [ ^ MCPRepositoryCommitDiffRequest fromRequest: request tool: self ].
+	operation = 'commit' ifTrue: [ ^ MCPRepositoryCommitRequest fromRequest: request tool: self ].
+	operation = 'fetch' ifTrue: [ ^ MCPRepositoryFetchRequest fromRequest: request tool: self ].
+	operation = 'pull' ifTrue: [ ^ MCPRepositoryPullRequest fromRequest: request tool: self ].
+	operation = 'push' ifTrue: [ ^ MCPRepositoryPushRequest fromRequest: request tool: self ].
+	operation = 'createBranch' ifTrue: [ ^ MCPRepositoryCreateBranchRequest fromRequest: request tool: self ].
+	operation = 'switchBranch' ifTrue: [ ^ MCPRepositorySwitchBranchRequest fromRequest: request tool: self ].
 	Error signal: self operationValidationErrorMessage
 ]
 
-{ #category : 'private - schema' }
+{ #category : 'schema' }
+MCPToolEditRepository >> repositoryDiffEntriesOutputSchemaProperty [
+
+	| property |
+	property := self
+		            schemaPropertyNamed: 'entries'
+		            type: 'array'
+		            description:
+		            'One entry per changed artifact for action=commitDiff, or for action=diff when includeContents is true.'.
+	property items: self repositoryDiffEntryItemSchemaProperty.
+	^ property
+]
+
+{ #category : 'schema' }
+MCPToolEditRepository >> repositoryDiffEntryItemSchemaProperty [
+
+	^ MCPStructureProperties new
+		  type: 'object';
+		  description:
+			  'One changed artifact. oldContents holds the contents before the change and newContents the contents after it; removed artifacts have empty newContents and added artifacts have empty oldContents.';
+		  properties: {
+				  (self schemaPropertyNamed: 'path' type: 'string' description: 'Repository-relative path of the changed artifact.').
+				  (self schemaPropertyNamed: 'status' type: 'string' description: 'Change kind: added, removed, modified or conflicted.').
+				  (self schemaPropertyNamed: 'oldContents' type: 'string' description: 'Contents before the change.').
+				  (self schemaPropertyNamed: 'newContents' type: 'string' description: 'Contents after the change.') };
+		  required: #( 'path' 'status' 'oldContents' 'newContents' );
+		  additionalProperties: false;
+		  yourself
+]
+
+{ #category : 'schema' }
 MCPToolEditRepository >> repositoryEditDataProperties [
 
 	^ {
 		  (self
 			   schemaPropertyNamed: 'action'
 			   type: 'string'
-			   description:
-			   'The repository action executed by the tool. Input uses operation to select this action.').
+			   description: 'The repository action executed by the tool. Input uses operation to select this action.').
 		  self repositoryOutputSchemaProperty.
-		  (self
-			   schemaPropertyNamed: 'repositoryBefore'
-			   type: 'object'
-			   description:
-			   'Structured metadata for the repository before the action, when reported.').
 		  self repositoryPackagesOutputSchemaProperty.
 		  (self
 			   stringArraySchemaNamed: 'packageNames'
@@ -338,81 +352,63 @@ MCPToolEditRepository >> repositoryEditDataProperties [
 			   itemDescription: 'A package name.').
 		  (self
 			   stringArraySchemaNamed: 'updateActions'
-			   description:
-			   'Repository update actions applied when action=update.'
+			   description: 'Repository update actions applied when action=update.'
 			   itemDescription: 'An update action name.').
 		  (self
 			   stringArraySchemaNamed: 'addedPackageNames'
-			   description:
-			   'Package names added to repository membership when action=update.'
+			   description: 'Package names added to repository membership when action=update.'
 			   itemDescription: 'An added package name.').
 		  (self
 			   stringArraySchemaNamed: 'removedPackageNames'
-			   description:
-			   'Package names removed from repository membership when action=update.'
+			   description: 'Package names removed from repository membership when action=update.'
 			   itemDescription: 'A removed package name.').
 		  (self
 			   stringArraySchemaNamed: 'changedPackageNames'
-			   description:
-			   'Package names included in the working-copy diff for action=export, action=diff, or before action=commit.'
+			   description: 'Package names included in the working-copy diff for action=export, action=diff, or before action=commit.'
 			   itemDescription: 'A changed package name.').
 		  (self
 			   stringArraySchemaNamed: 'modifiedPackageNames'
-			   description:
-			   'Package names reported modified by Iceberg after the action, when relevant.'
+			   description: 'Package names reported modified by Iceberg after the action, when relevant.'
 			   itemDescription: 'A modified package name.').
 		  (self
 			   stringArraySchemaNamed: 'modifiedPaths'
-			   description:
-			   'Relative repository paths included in the working-copy diff when obtainable from Iceberg.'
+			   description: 'Relative repository paths included in the working-copy diff when obtainable from Iceberg.'
 			   itemDescription: 'A relative repository path.').
+		  self repositoryDiffEntriesOutputSchemaProperty.
+		  (self
+			   booleanSchemaPropertyNamed: 'truncated'
+			   description: 'Whether entries or their contents were cut to keep the answer bounded.').
 		  (self
 			   stringArraySchemaNamed: 'remoteNames'
 			   description: 'Repository remote names after the action.'
 			   itemDescription: 'A remote name.').
-		  (self
-			   schemaPropertyNamed: 'branchName'
-			   type: 'string'
-			   description: 'Current branch name after the action.').
-		  (self
-			   schemaPropertyNamed: 'previousBranchName'
-			   type: 'string'
-			   description: 'Branch name before a branch action.').
-		  (self
-			   schemaPropertyNamed: 'previousHeadDescription'
-			   type: 'string'
-			   description: 'Head description before a branch action.').
-		  (self
-			   booleanSchemaPropertyNamed: 'didChange'
-			   description:
-			   'Whether the export diff contained package or path changes.').
+		  (self schemaPropertyNamed: 'branchName' type: 'string' description: 'Current branch name after the action.').
+		  (self schemaPropertyNamed: 'previousBranchName' type: 'string' description: 'Branch name before a branch action.').
+		  (self schemaPropertyNamed: 'previousHeadDescription' type: 'string' description: 'Head description before a branch action.').
+		  (self booleanSchemaPropertyNamed: 'didChange' description: 'Whether the export diff contained package or path changes.').
 		  (self
 			   integerSchemaPropertyNamed: 'changeCount'
-			   description:
-			   'Number of changed paths reported for action=diff, or changed packages when paths are unavailable.').
+			   description: 'Number of changed paths reported for action=diff, or changed packages when paths are unavailable.').
 		  (self
 			   booleanSchemaPropertyNamed: 'isEmpty'
-			   description:
-			   'Whether IceRepository>>workingCopyDiff reported an empty diff for action=diff.').
+			   description: 'Whether IceRepository>>workingCopyDiff reported an empty diff for action=diff.').
 		  (self
 			   schemaPropertyNamed: 'commitId'
 			   type: 'string'
-			   description:
-			   'Commit identifier returned by Iceberg for action=commit, when available.').
+			   description: 'Commit identifier for action=commit, or the resolved commit for action=commitDiff, when available.').
+		  (self schemaPropertyNamed: 'commitShortId' type: 'string' description: 'Short commit identifier for action=commitDiff.').
+		  (self schemaPropertyNamed: 'commitMessage' type: 'string' description: 'Commit message for action=commitDiff.').
+		  (self schemaPropertyNamed: 'commitAuthor' type: 'string' description: 'Commit author for action=commitDiff.').
+		  (self schemaPropertyNamed: 'commitDate' type: 'string' description: 'Commit date for action=commitDiff.').
 		  (self
 			   schemaPropertyNamed: 'commitDescription'
 			   type: 'string'
-			   description:
-			   'Commit description returned by Iceberg for action=commit, when available.').
+			   description: 'Commit description returned by Iceberg for action=commit, when available.').
 		  (self
 			   schemaPropertyNamed: 'headDescription'
 			   type: 'string'
-			   description:
-			   'Repository head description after the action, when available.').
-		  (self
-			   schemaPropertyNamed: 'repositoryLocation'
-			   type: 'string'
-			   description: 'The repository location on disk.') }
+			   description: 'Repository head description after the action, when available.').
+		  (self schemaPropertyNamed: 'repositoryLocation' type: 'string' description: 'The repository location on disk.') }
 ]
 
 { #category : 'private - schema' }
@@ -469,17 +465,13 @@ MCPToolEditRepository >> repositoryPackagesOutputSchemaProperty [
 	^ property
 ]
 
-{ #category : 'testing' }
+{ #category : 'execution' }
 MCPToolEditRepository >> shouldSaveImageAfterSuccessfulExecutionForResult: aResult [
 
 	| action data structuredContent |
-	(aResult isError or: [ aResult structuredContent isNil ]) ifTrue: [
-		^ false ].
+	(aResult isError or: [ aResult structuredContent isNil ]) ifTrue: [ ^ false ].
 	structuredContent := aResult structuredContent.
 	data := structuredContent at: #data ifAbsent: [ ^ false ].
-	action := data
-		          at: #action
-		          ifAbsent: [
-		          ^ self shouldSaveImageAfterSuccessfulExecution ].
-	^ action ~= 'diff'
+	action := data at: #action ifAbsent: [ ^ self shouldSaveImageAfterSuccessfulExecution ].
+	^ action ~= 'diff' and: [ action ~= 'commitDiff' ]
 ]

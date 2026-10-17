@@ -9,8 +9,10 @@ Class {
 		'packageInfos',
 		'changedPackageNames',
 		'modifiedPaths',
+		'isEmpty',
 		'changeCount',
-		'isEmpty'
+		'entries',
+		'truncated'
 	],
 	#category : 'MCP-Results',
 	#package : 'MCP',
@@ -27,23 +29,20 @@ MCPRepositoryDiffResult class >> repository: aRepository changedPackageNames: pa
 		  isEmpty: aBoolean
 ]
 
-{ #category : 'converting' }
+{ #category : 'accessing' }
 MCPRepositoryDiffResult >> asDictionary [
 
 	^ {
 		  (#repository -> self repositoryInfo asDictionary).
-		  (#packages
-		   ->
-		   (self packageInfos
-			    collect: [ :each | each asDictionary ]
-			    as: Array)).
+		  (#packages -> (self packageInfos collect: [ :each | each asDictionary ] as: Array)).
 		  (#packageNames -> self repositoryInfo packageNames).
 		  (#changedPackageNames -> self changedPackageNames).
 		  (#modifiedPaths -> self modifiedPaths).
 		  (#changeCount -> self changeCount).
 		  (#isEmpty -> self isEmpty).
-		  (#repositoryLocation -> self repositoryInfo location) }
-		  asDictionary
+		  (#entries -> (self entries collect: [ :each | each asDictionary ] as: Array)).
+		  (#truncated -> self truncated).
+		  (#repositoryLocation -> self repositoryInfo location) } asDictionary
 ]
 
 { #category : 'accessing' }
@@ -75,6 +74,18 @@ MCPRepositoryDiffResult >> derivedChangeCount [
 
 	self modifiedPaths notEmpty ifTrue: [ ^ self modifiedPaths size ].
 	^ self changedPackageNames size
+]
+
+{ #category : 'accessing' }
+MCPRepositoryDiffResult >> entries [
+
+	^ entries ifNil: [ #(  ) ]
+]
+
+{ #category : 'accessing' }
+MCPRepositoryDiffResult >> entries: aCollection [
+
+	entries := aCollection ifNil: [ #(  ) ]
 ]
 
 { #category : 'initialization' }
@@ -140,4 +151,16 @@ MCPRepositoryDiffResult >> repositoryInfo [
 MCPRepositoryDiffResult >> repositoryInfo: aRepositoryInfo [
 
 	repositoryInfo := aRepositoryInfo
+]
+
+{ #category : 'accessing' }
+MCPRepositoryDiffResult >> truncated [
+
+	^ truncated ifNil: [ false ]
+]
+
+{ #category : 'accessing' }
+MCPRepositoryDiffResult >> truncated: aBoolean [
+
+	truncated := aBoolean ifNil: [ false ]
 ]
