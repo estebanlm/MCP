@@ -206,13 +206,15 @@ MCP >> rpcToolsList [
 MCP >> saveImageAfterSuccessfulTool: aTool result: aResult [
 
 	((aTool shouldSaveImageAfterSuccessfulExecutionForResult: aResult)
-		 and: [ aResult isError not ]) ifTrue: [ self saveImageSession ]
+		 and: [ aResult isError not ]) 
+		 ifTrue: [ self saveImageSession ]
 ]
 
 { #category : 'private - saving' }
 MCP >> saveImageSession [
 
-	^ Smalltalk saveSession
+	"fork because otherwise resume will try to start from here"
+	[ Smalltalk snapshot: true andQuit: false ] fork
 ]
 
 { #category : 'accessing' }
