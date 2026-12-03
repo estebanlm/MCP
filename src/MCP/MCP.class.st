@@ -205,9 +205,9 @@ MCP >> rpcToolsList [
 { #category : 'private - saving' }
 MCP >> saveImageAfterSuccessfulTool: aTool result: aResult [
 
-	((aTool shouldSaveImageAfterSuccessfulExecutionForResult: aResult)
+	"((aTool shouldSaveImageAfterSuccessfulExecutionForResult: aResult)
 		 and: [ aResult isError not ]) 
-		 ifTrue: [ self saveImageSession ]
+		 ifTrue: [ self saveImageSession ]"
 ]
 
 { #category : 'private - saving' }
