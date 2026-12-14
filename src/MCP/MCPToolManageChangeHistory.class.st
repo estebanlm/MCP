@@ -405,9 +405,9 @@ MCPToolManageChangeHistory >> formattedDataContentBlocks: aDictionary [
 			performed := aDictionary at: #performed ifAbsent: [ false ].
 			lines add: 'Operation: ' , operation.
 			lines
-				add: performed
-				ifTrue: [ 'Performed ' , (aDictionary at: #performedCount) asString , ' entries' ]
-				ifFalse: [ 'Preview of ' , (aDictionary at: #selectedCount) asString , ' entries' ].
+				add: (performed
+					ifTrue: [ 'Performed ' , (aDictionary at: #performedCount) asString , ' entries' ]
+					ifFalse: [ 'Preview of ' , (aDictionary at: #selectedCount) asString , ' entries' ]).
 			(aDictionary at: #skippedNonCodeChangeCount ifAbsent: [ 0 ]) > 0 ifTrue: [
 				lines add: 'Skipped ' , (aDictionary at: #skippedNonCodeChangeCount) asString , ' non-code changes' ].
 			^ { (self textContent: (lines joinUsing: String cr)) } ].
